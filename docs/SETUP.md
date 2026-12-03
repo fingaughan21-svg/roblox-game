@@ -45,7 +45,16 @@ Rojo is the tool that syncs the folder into Studio.
    ```bash
    ./rojo plugin install
    ```
-   That puts the Rojo plugin into Studio. (On Mac, if it says the file can't be opened, run `chmod +x rojo` first, then right-click → Open it once in Finder to allow it.)
+   That puts the Rojo plugin into Studio.
+
+   **Mac: if you get "rojo can't be opened" with only *Done* / *Move to Bin*:** click **Done**. macOS blocks downloaded tools that aren't Apple-signed. In the same terminal, run these once, then try again:
+   ```bash
+   xattr -d com.apple.quarantine rojo
+   ```
+   ```bash
+   chmod +x rojo
+   ```
+   (Or go to **System Settings → Privacy & Security**, scroll down, and click **Open Anyway** next to the "rojo" message.)
 
 ## 3. Make the place in Studio
 
