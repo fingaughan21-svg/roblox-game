@@ -1,0 +1,71 @@
+--[[
+	Ambience
+	Tints the sky and lighting to the current stage's colour, plays its music,
+	and pulses the brightness on the beat.
+]]
+
+local Lighting = game:GetService("Lighting")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+
+local Stages = require(ReplicatedStorage:WaitForChild("Shared").Stages)
+local Sounds = require(script.Parent.Sounds)
+
+local player = Players.LocalPlayer
+local BLACK = Color3.new(0, 0, 0)
+local WHITE = Color3.new(1, 1, 1)
+
+local Ambience = {}
+
+function Ambience.Start()
+	local colorFx = Lighting:WaitForChild("CubeJumpColor", 10)
+	local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
+	local bpm = 120
+
+	local function apply()
+		local def = Stages.Get(player:GetAttribute("Stage") or 1)
+		if not def then
+			return
+		end
+		bpm = def.bpm
+		local fade = TweenInfo.new(1.2)
+		if colorFx then
+			TweenService:Create(colorFx, fade, { TintColor = WHITE:Lerp(def.color, 0.12) }):Play()
+		end
+		if atmosphere then
+			TweenService:Create(atmosphere, fade, {
+				Color = def.color:Lerp(BLACK, 0.5),
+				Decay = def.color:Lerp(BLACK, 0.8),
+			}):Play()
+		end
+		TweenService:Create(Lighting, fade, {
+			Ambient = def.color:Lerp(BLACK, 0.55),
+			OutdoorAmbient = def.color:Lerp(BLACK, 0.6),
+		}):Play()
+		Sounds.SetMusic(def.musicId)
+	end
+
+	player:GetAttributeChangedSignal("Stage"):Connect(apply)
+	apply()
+
+	local sinceBeat = 0
+	RunService.Heartbeat:Connect(function(dt)
+		sinceBeat += dt
+		local beat = 60 / bpm
+		if sinceBeat >= beat then
+			sinceBeat %= beat
+			if colorFx then
+				colorFx.Brightness = 0.07
+				TweenService:Create(
+					colorFx,
+					TweenInfo.new(beat * 0.8, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+					{ Brightness = 0 }
+				):Play()
+			end
+		end
+	end)
+end
+
+return Ambience

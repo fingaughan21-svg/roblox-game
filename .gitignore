@@ -1,0 +1,15 @@
+# Rojo binary if you drop it in the project folder
+rojo.exe
+rojo
+
+# Place files saved from Studio (your real game lives on Roblox)
+*.rbxl
+*.rbxlx
+*.rbxl.lock
+*.rbxlx.lock
+
+# OS / editor junk
+.DS_Store
+Thumbs.db
+.vscode/
+sourcemap.json
