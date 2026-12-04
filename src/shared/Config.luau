@@ -37,17 +37,16 @@ Config.CubeSize = 3.6
 -- Sounds -------------------------------------------------------------------
 -- The original sound effects for these live in assets/sounds. Upload them
 -- (see docs/SETUP.md) and paste each id here as "rbxassetid://123456789".
--- Until then the built-in Roblox placeholders below are used.
 Config.Sounds = {
-	KeyDown = "rbxasset://sounds/button.wav", -- assets/sounds/key_down.ogg
-	KeyUp = "", -- assets/sounds/key_up.ogg
-	Coin = "rbxasset://sounds/electronicpingshort.wav", -- assets/sounds/coin.ogg
-	Checkpoint = "rbxasset://sounds/electronicpingshort.wav", -- assets/sounds/checkpoint.ogg
-	StageComplete = "rbxasset://sounds/electronicpingshort.wav", -- assets/sounds/stage_complete.ogg
-	Bounce = "rbxasset://sounds/action_jump.mp3", -- assets/sounds/bounce.ogg
-	Portal = "", -- assets/sounds/portal.ogg
-	Reset = "", -- assets/sounds/reset.ogg
-	WheelTick = "", -- assets/sounds/wheel_tick.ogg
+	KeyDown = "rbxassetid://99800970189032", -- assets/sounds/key_down.ogg
+	KeyUp = "rbxassetid://121722455243679", -- assets/sounds/key_up.ogg
+	Coin = "rbxassetid://73456741706813", -- assets/sounds/coin.ogg
+	Checkpoint = "rbxassetid://97829270167804", -- assets/sounds/checkpoint.ogg
+	StageComplete = "rbxassetid://87728532747353", -- assets/sounds/stage_complete.ogg
+	Bounce = "rbxassetid://121022926879495", -- assets/sounds/bounce.ogg
+	Portal = "rbxassetid://120159782112140", -- assets/sounds/portal.ogg
+	Reset = "rbxassetid://104959080058462", -- assets/sounds/reset.ogg
+	WheelTick = "rbxassetid://137431733265042", -- assets/sounds/wheel_tick.ogg
 }
 Config.SoundVolume = {
 	KeyDown = 0.8,

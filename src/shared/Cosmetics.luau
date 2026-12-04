@@ -140,7 +140,7 @@ Cosmetics.Music = {
 		id = "music_geometry",
 		name = "Geometry",
 		credit = "Tobu & Diviners - Geometry [NCS Release]",
-		soundId = "", -- e.g. "rbxassetid://123456789"
+		soundId = "rbxassetid://109841823859889",
 		price = 0,
 	},
 }
