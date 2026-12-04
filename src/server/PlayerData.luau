@@ -47,8 +47,10 @@ local function template()
 		bestTimes = {}, -- ["3"] = 41.27
 		stageClears = {}, -- ["3"] = 2
 		owned = {}, -- ["color_lime"] = true
-		equipped = { color = Cosmetics.Defaults.color, trail = Cosmetics.Defaults.trail },
+		equipped = table.clone(Cosmetics.Defaults),
 		daily = { lastDay = -1, streak = 0 },
+		spins = 0, -- bought or won spins waiting to be used
+		spinDay = -1, -- the last day the free daily spin was used
 		stats = { resets = 0, coinsEarned = 0, joins = 0 },
 		receipts = {}, -- recent Robux purchase ids, so a purchase is never granted twice
 	}

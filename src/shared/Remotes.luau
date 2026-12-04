@@ -14,6 +14,8 @@ local EVENT_NAMES = {
 	"StageCompleted", -- results banner
 	"CoinCollected", -- hide a coin and play the sound
 	"CoinsReset", -- show a stage's coins again
+	"SpinResult", -- which wheel prize was won (for the spin animation)
+	"ResetModes", -- back to normal speed / gravity (after a reset or teleport)
 	-- client -> server
 	"RequestStage", -- teleport to an unlocked stage
 	"RequestRestart", -- restart the current stage from ESC
@@ -21,6 +23,8 @@ local EVENT_NAMES = {
 	"EquipCosmetic",
 	"ClaimDaily",
 	"ReportReset", -- the client reset itself after a fall or spike
+	"RequestLobby", -- go back to the lobby
+	"SpinWheel", -- use a spin
 }
 
 local Remotes = {}

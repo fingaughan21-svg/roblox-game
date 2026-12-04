@@ -25,6 +25,8 @@ function Shop.Owns(player, data, item)
 	return Cosmetics.IsFree(item) or data.owned[item.id] == true
 end
 
+local CUBE_SLOTS = { color = true, face = true, outline = true, trail = true }
+
 function Shop.Equip(player, itemId)
 	local data = PlayerData.Get(player)
 	local item = Cosmetics.Get(itemId)
@@ -33,7 +35,9 @@ function Shop.Equip(player, itemId)
 	end
 	data.equipped[item.slot] = item.id
 	PlayerData.MarkChanged(player)
-	CubeCharacter.Apply(player)
+	if CUBE_SLOTS[item.slot] then
+		CubeCharacter.Apply(player)
+	end
 end
 
 function Shop.Buy(player, itemId)
@@ -48,6 +52,11 @@ function Shop.Buy(player, itemId)
 	end
 	if item.vip then
 		Remotes.Notify:FireClient(player, "That one comes with the VIP pass.", "error")
+		return
+	elseif item.robux then
+		return -- bought with Robux through Monetization, never with coins
+	elseif item.wheel then
+		Remotes.Notify:FireClient(player, "That one can only be won on the spin wheel!", "error")
 		return
 	end
 	if not Economy.Spend(player, item.price, "Shop", item.id) then

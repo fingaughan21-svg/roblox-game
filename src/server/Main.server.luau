@@ -19,9 +19,12 @@ local PlayerData = require(Server.PlayerData)
 local Analytics = require(Server.Analytics)
 local Economy = require(Server.Economy)
 local StageBuilder = require(Server.StageBuilder)
+local LobbyBuilder = require(Server.LobbyBuilder)
+local Leaderboards = require(Server.Leaderboards)
 local StageService = require(Server.StageService)
 local Shop = require(Server.Shop)
 local Monetization = require(Server.Monetization)
+local WheelService = require(Server.WheelService)
 
 -- Players -----------------------------------------------------------------
 Players.CharacterAutoLoads = false -- we spawn players once their save has loaded
@@ -66,28 +69,28 @@ atmosphere.Parent = Lighting
 
 -- World -------------------------------------------------------------------
 local stageInfo = StageBuilder.BuildAll()
-StageService.Init(stageInfo)
+local lobbyInfo = LobbyBuilder.Build()
+StageService.Init(stageInfo, lobbyInfo)
+Leaderboards.Start(lobbyInfo.serverBoard, lobbyInfo.globalBoard)
 
--- Everyone first appears on stage 1's ESC key, then gets moved to their own stage.
-local spawnLocation = Instance.new("SpawnLocation")
-spawnLocation.Name = "CubeJumpSpawn"
-spawnLocation.Anchored = true
-spawnLocation.Size = Vector3.new(8, 1, 8)
-spawnLocation.CFrame = CFrame.new(stageInfo[1].spawn.Position - Vector3.new(0, 3, 0))
-spawnLocation.Transparency = 1
-spawnLocation.CanCollide = false
-spawnLocation.Neutral = true
-spawnLocation.Duration = 0
-spawnLocation.Parent = Workspace
+-- Other spawn points (like the template's baseplate spawn) would put players
+-- in the wrong place for a moment, so the lobby spawn is the only one.
+for _, descendant in Workspace:GetDescendants() do
+	if descendant:IsA("SpawnLocation") and descendant.Name ~= "LobbySpawn" then
+		descendant.Enabled = false
+	end
+end
 
 Monetization.Init({
 	skipStage = function(player)
 		local data = PlayerData.Get(player)
-		if not data or data.currentStage >= StageService.GetStageCount() then
+		if not data or StageService.IsInLobby(player) or data.currentStage >= StageService.GetStageCount() then
 			return false
 		end
 		return StageService.CompleteStage(player, data.currentStage, true)
 	end,
+	giveCoil = StageService.GiveGravityCoil,
+	equip = Shop.Equip,
 })
 
 -- Syncing data to each player's screen ------------------------------------
@@ -103,6 +106,9 @@ local function buildSync(player, data)
 		owned = data.owned,
 		equipped = data.equipped,
 		vip = player:GetAttribute("VIP") == true,
+		hasCoil = player:GetAttribute("HasCoil") == true,
+		spins = data.spins,
+		freeSpin = WheelService.HasFreeSpin(data),
 		daily = {
 			streak = data.daily.streak,
 			canClaim = Shop.CanClaimDaily(data),
@@ -269,5 +275,18 @@ end)
 Remotes.ReportReset.OnServerEvent:Connect(function(player)
 	if allowed(player, "reset", 0.25) then
 		StageService.OnClientReset(player)
+	end
+end)
+
+Remotes.RequestLobby.OnServerEvent:Connect(function(player)
+	if allowed(player, "lobby", 1) then
+		StageService.GoToLobby(player)
+	end
+end)
+
+Remotes.SpinWheel.OnServerEvent:Connect(function(player)
+	-- The cooldown matches the length of the spin animation.
+	if allowed(player, "spin", 4.5) then
+		WheelService.Spin(player)
 	end
 end)

@@ -1,7 +1,7 @@
 --[[
 	Ambience
-	Tints the sky and lighting to the current stage's colour, plays its music,
-	and pulses the brightness on the beat.
+	Tints the sky and lighting to the current stage's colour (or the lobby's),
+	plays the equipped song, and pulses the brightness on the beat.
 ]]
 
 local Lighting = game:GetService("Lighting")
@@ -10,8 +10,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
-local Stages = require(ReplicatedStorage:WaitForChild("Shared").Stages)
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Stages = require(Shared.Stages)
+local Cosmetics = require(Shared.Cosmetics)
 local Sounds = require(script.Parent.Sounds)
+local State = require(script.Parent.State)
 
 local player = Players.LocalPlayer
 local BLACK = Color3.new(0, 0, 0)
@@ -25,11 +28,16 @@ function Ambience.Start()
 	local bpm = 120
 
 	local function apply()
-		local def = Stages.Get(player:GetAttribute("Stage") or 1)
+		local def
+		if player:GetAttribute("InLobby") then
+			def = Stages.Lobby
+		else
+			def = Stages.Get(player:GetAttribute("Stage") or 1)
+		end
 		if not def then
 			return
 		end
-		bpm = def.bpm
+		bpm = def.bpm or 120
 		local fade = TweenInfo.new(1.2)
 		if colorFx then
 			TweenService:Create(colorFx, fade, { TintColor = WHITE:Lerp(def.color, 0.12) }):Play()
@@ -44,11 +52,19 @@ function Ambience.Start()
 			Ambient = def.color:Lerp(BLACK, 0.55),
 			OutdoorAmbient = def.color:Lerp(BLACK, 0.6),
 		}):Play()
-		Sounds.SetMusic(def.musicId)
+	end
+
+	local function applyMusic()
+		local data = State.data
+		local song = Cosmetics.Equipped(data and data.equipped, "music")
+		Sounds.SetMusic(song and song.soundId or "")
 	end
 
 	player:GetAttributeChangedSignal("Stage"):Connect(apply)
+	player:GetAttributeChangedSignal("InLobby"):Connect(apply)
+	State.Changed:Connect(applyMusic)
 	apply()
+	applyMusic()
 
 	local sinceBeat = 0
 	RunService.Heartbeat:Connect(function(dt)

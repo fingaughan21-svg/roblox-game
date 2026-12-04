@@ -2,7 +2,8 @@
 	CubeCharacter
 	Turns every player into a cube: the normal avatar body is hidden (it still
 	does the walking and jumping) and a cube with a face, outline and optional
-	trail is welded on top. Clients spin the cube while it's in the air.
+	trail is welded on top. Clients spin the cube while it's in the air and
+	animate special colours.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -14,7 +15,6 @@ local PlayerData = require(script.Parent.PlayerData)
 
 local CubeCharacter = {}
 
-local BLACK = Color3.new(0, 0, 0)
 local FACES = {
 	Enum.NormalId.Front,
 	Enum.NormalId.Back,
@@ -24,19 +24,19 @@ local FACES = {
 	Enum.NormalId.Bottom,
 }
 
-local function block(parent, position, size)
+local function block(parent, x, y, width, height, color, rotation)
 	local frame = Instance.new("Frame")
 	frame.BorderSizePixel = 0
-	frame.BackgroundColor3 = BLACK
-	frame.Position = position
-	frame.Size = size
+	frame.BackgroundColor3 = color
+	frame.Position = UDim2.fromScale(x, y)
+	frame.Size = UDim2.fromScale(width, height)
+	frame.Rotation = rotation or 0
 	frame.Parent = parent
 	return frame
 end
 
--- Black outline on every face, a little square in the middle of the sides,
--- and a simple face on the front.
-local function decorateFace(cube, face)
+-- Outline on every face, a small square on the sides, the face on the front.
+local function decorateFace(cube, face, faceItem, lineColor)
 	local gui = Instance.new("SurfaceGui")
 	gui.Name = "Face" .. face.Name
 	gui.Face = face
@@ -45,15 +45,15 @@ local function decorateFace(cube, face)
 	gui.Parent = cube
 
 	local edge = 0.07
-	block(gui, UDim2.fromScale(0, 0), UDim2.fromScale(1, edge))
-	block(gui, UDim2.fromScale(0, 1 - edge), UDim2.fromScale(1, edge))
-	block(gui, UDim2.fromScale(0, 0), UDim2.fromScale(edge, 1))
-	block(gui, UDim2.fromScale(1 - edge, 0), UDim2.fromScale(edge, 1))
+	block(gui, 0, 0, 1, edge, lineColor)
+	block(gui, 0, 1 - edge, 1, edge, lineColor)
+	block(gui, 0, 0, edge, 1, lineColor)
+	block(gui, 1 - edge, 0, edge, 1, lineColor)
 
 	if face == Enum.NormalId.Front then
-		block(gui, UDim2.fromScale(0.22, 0.26), UDim2.fromScale(0.18, 0.2))
-		block(gui, UDim2.fromScale(0.6, 0.26), UDim2.fromScale(0.18, 0.2))
-		block(gui, UDim2.fromScale(0.22, 0.62), UDim2.fromScale(0.56, 0.1))
+		for _, rect in faceItem.rects do
+			block(gui, rect[1], rect[2], rect[3], rect[4], lineColor, rect[5])
+		end
 	else
 		local inner = Instance.new("Frame")
 		inner.BackgroundTransparency = 1
@@ -61,16 +61,16 @@ local function decorateFace(cube, face)
 		inner.Size = UDim2.fromScale(0.4, 0.4)
 		inner.Parent = gui
 		local thin = 0.12
-		block(inner, UDim2.fromScale(0, 0), UDim2.fromScale(1, thin))
-		block(inner, UDim2.fromScale(0, 1 - thin), UDim2.fromScale(1, thin))
-		block(inner, UDim2.fromScale(0, 0), UDim2.fromScale(thin, 1))
-		block(inner, UDim2.fromScale(1 - thin, 0), UDim2.fromScale(thin, 1))
+		block(inner, 0, 0, 1, thin, lineColor)
+		block(inner, 0, 1 - thin, 1, thin, lineColor)
+		block(inner, 0, 0, thin, 1, lineColor)
+		block(inner, 1 - thin, 0, thin, 1, lineColor)
 	end
 end
 
 local function hideAvatarPiece(instance)
 	if instance:IsA("BasePart") then
-		if instance.Name ~= "Cube" then
+		if instance.Name ~= "Cube" and not (instance.Parent and instance.Parent:IsA("Tool")) then
 			instance.Transparency = 1
 		end
 	elseif instance:IsA("Decal") then
@@ -96,9 +96,11 @@ function CubeCharacter.Apply(player)
 	end
 
 	local data = PlayerData.Get(player)
-	local equipped = data and data.equipped or Cosmetics.Defaults
-	local colorItem = Cosmetics.Get(equipped.color) or Cosmetics.Get(Cosmetics.Defaults.color)
-	local trailItem = Cosmetics.Get(equipped.trail) or Cosmetics.Get(Cosmetics.Defaults.trail)
+	local equipped = data and data.equipped
+	local colorItem = Cosmetics.Equipped(equipped, "color")
+	local faceItem = Cosmetics.Equipped(equipped, "face")
+	local outlineItem = Cosmetics.Equipped(equipped, "outline")
+	local trailItem = Cosmetics.Equipped(equipped, "trail")
 
 	local old = character:FindFirstChild("Cube")
 	if old then
@@ -111,19 +113,22 @@ function CubeCharacter.Apply(player)
 		end
 	end
 
-	local size = Config.CubeSize
+	-- Mini portals shrink the whole character, so build at the current scale.
+	local scale = character:GetScale()
+	local size = Config.CubeSize * scale
 	-- Distance from the ground to the middle of the root part, so the cube sits
 	-- on the floor for both R15 and R6 avatars.
 	local groundToRoot = if humanoid.RigType == Enum.HumanoidRigType.R15
 		then humanoid.HipHeight + hrp.Size.Y / 2
-		else 3
+		else 3 * scale
 	local offset = CFrame.new(0, size / 2 - groundToRoot, 0)
 
 	local cube = Instance.new("Part")
 	cube.Name = "Cube"
 	cube.Size = Vector3.new(size, size, size)
 	cube.Color = colorItem.color
-	cube.Material = Enum.Material.SmoothPlastic
+	cube.Material = colorItem.material or (if colorItem.neon then Enum.Material.Neon else Enum.Material.SmoothPlastic)
+	cube.Transparency = colorItem.transparency or 0
 	cube.TopSurface = Enum.SurfaceType.Smooth
 	cube.BottomSurface = Enum.SurfaceType.Smooth
 	cube.CanCollide = false
@@ -131,11 +136,12 @@ function CubeCharacter.Apply(player)
 	cube.CanQuery = false
 	cube.Massless = true
 	cube.CFrame = hrp.CFrame * offset
-	cube:SetAttribute("OffsetY", offset.Y)
-	cube:SetAttribute("Rainbow", colorItem.rainbow == true)
+	-- Stored at full size; clients multiply by the character's scale.
+	cube:SetAttribute("OffsetY", offset.Y / scale)
+	cube:SetAttribute("ColorId", colorItem.id)
 
 	for _, face in FACES do
-		decorateFace(cube, face)
+		decorateFace(cube, face, faceItem, outlineItem.color)
 	end
 
 	local weld = Instance.new("Weld")
@@ -182,6 +188,23 @@ function CubeCharacter.Setup(player, character)
 	end
 	character.DescendantAdded:Connect(hideAvatarPiece)
 	CubeCharacter.Apply(player)
+end
+
+-- Shrinks or restores the character (mini portals). Returns true if it worked.
+function CubeCharacter.SetScale(player, scale)
+	local character = player.Character
+	if not character or math.abs(character:GetScale() - scale) < 0.01 then
+		return true
+	end
+	local ok, err = pcall(function()
+		character:ScaleTo(scale)
+	end)
+	if not ok then
+		warn("[CubeCharacter] Couldn't rescale character:", err)
+		return false
+	end
+	CubeCharacter.Apply(player)
+	return true
 end
 
 return CubeCharacter

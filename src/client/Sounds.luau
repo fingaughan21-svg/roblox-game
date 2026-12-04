@@ -1,8 +1,9 @@
 --[[
 	Sounds
-	Plays the sound effects named in Config.Sounds, plus each stage's music.
+	Plays the sound effects named in Config.Sounds, plus the background music.
 	Sounds play straight into the player's ears (not from a spot in the world)
-	so the keyboard clicks stay crisp.
+	so the keyboard clicks stay crisp. Effects and music can be muted
+	separately from the settings buttons.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -62,30 +63,34 @@ function Sounds.Play(name, pitchMin, pitchMax)
 	end)
 end
 
-function Sounds.SetMusic(musicId)
-	musicId = musicId or ""
-	if musicId == currentMusicId then
+-- Starts a looping song (a Roblox audio id). Does nothing if it's already playing.
+function Sounds.SetMusic(soundId)
+	soundId = soundId or ""
+	if soundId == currentMusicId then
 		return
 	end
-	currentMusicId = musicId
+	currentMusicId = soundId
 	if music then
 		music:Destroy()
 		music = nil
 	end
-	if musicId == "" then
+	if soundId == "" then
 		return
 	end
 	music = Instance.new("Sound")
-	music.Name = "StageMusic"
-	music.SoundId = musicId
+	music.Name = "Music"
+	music.SoundId = soundId
 	music.Looped = true
 	music.Volume = if Sounds.musicOn then Config.MusicVolume else 0
 	music.Parent = SoundService
 	music:Play()
 end
 
-function Sounds.SetEnabled(on)
+function Sounds.SetEffects(on)
 	Sounds.effectsOn = on
+end
+
+function Sounds.SetMusicOn(on)
 	Sounds.musicOn = on
 	if music then
 		music.Volume = if on then Config.MusicVolume else 0

@@ -6,27 +6,44 @@
 
 ## Stages
 
-| # | Name | Colour | Notes |
+| # | Name | Colour | New thing |
 |---|------|--------|-------|
-| 1 | Neon Start | Blue | Very easy. Mostly normal keys and one SHIFT checkpoint. |
-| 2 | Bassline | Magenta | Introduces moving keys. |
-| 3 | Frostbyte | Green | Introduces crumbling keys. |
-| 4 | Heatwave | Orange | More spikes. |
-| 5 | Skyline | Purple | Double spike ridges start. |
-| 6 | Grip Shift | Teal | |
-| 7 | Spring Loaded | Red | More SPACE bounce keys. |
-| 8 | Afterglow | Pink | |
-| 9 | Orbit | Indigo | |
-| 10 | Overclock | Lime | Hardest: widest gaps, most hazards. |
+| 1 | Neon Start | Blue | Very easy. Normal keys and one SHIFT checkpoint. |
+| 2 | Bassline | Magenta | Moving keys |
+| 3 | Frostbyte | Green | Crumbling keys |
+| 4 | Heatwave | Red | **Low-gravity portal**: floaty, longer jumps |
+| 5 | Skyline | Orange | **Speed portal**: faster running, wider gaps |
+| 6 | Grip Shift | Yellow | **Mini portal**: tiny cube, tunnel roofs, short hops |
+| 7 | Spring Loaded | Green | Speed and low gravity together |
+| 8 | Afterglow | Light blue | All three portal types |
+| 9 | Orbit | Dark blue | All three, longer sections |
+| 10 | Overclock | Turquoise | **Boss stage**: an evil cube chases you |
 
-All tuning lives in `src/shared/Stages.luau`. To add a stage, add an entry there.
+Each portal has an exit portal that sets things back to normal. Key spacing inside a portal section is tuned for that mode, so every jump stays makeable. All tuning lives in `src/shared/Stages.luau` (the `sections` and `boss` fields).
+
+**Gravity portal:** this is *low* gravity, not upside-down. Upside-down walking would need a custom character controller. That's possible later, but it's a big job and easy to make buggy on mobile.
+
+## The lobby
+
+Players join into a lobby and walk into the **PLAY** portal to go to their current stage. Finishing stage 10, or pressing **Lobby**, brings them back. In the lobby:
+- **THIS SERVER** board: everyone in the server, ranked by highest stage.
+- **TOP PLAYERS** board: the global top 10 (OrderedDataStore).
+- Booths with walk-up prompts: Stages terminal, Prize Wheel, Shop counter, Daily chest.
+- Trampolines, a VIP lounge (only VIPs can walk through its door), and a music credit sign.
+
+## Spin wheel
+
+- One free spin a day. Extra spins are a Robux product, or won from the wheel itself.
+- Prizes are coins, an extra spin, or the wheel-only **Lucky Clover** cube.
+- The exact odds are listed next to the wheel. The server picks the prize; the wheel animation just shows it.
+- Players in places where Roblox restricts paid random items (PolicyService) aren't offered paid spins.
 
 ## How the profitability briefing shaped the build
 
 The briefing (Dec 2026) says to build in this order: core loop → persistent progression and return hooks → co-play → analytics → a balanced store. Here's how each part maps.
 
 ### 1. Fast first-session payoff
-- No lobby and no tutorial wall. You spawn on stage 1 and are hopping keys within seconds.
+- A small lobby with the PLAY portal in front of you when you spawn, and a hint pointing to it. You're on stage 1 within seconds. There's no tutorial wall.
 - The first two keys of every stage are always easy normal keys.
 - A single hint for new players: "Hop across the keys and reach the ENTER key!"
 - Constant feedback: every key clicks down with a sound, there's a live **progress %** bar, a run timer and an attempt counter.
@@ -48,7 +65,7 @@ After each clear, the banner previews the next stage and how many coins until yo
 
 ### 4. Social gravity
 - **Friend bonus:** +20% coins while a friend is in the same server. Shown on the HUD.
-- Leaderboard (Stage, Coins) on the player list.
+- Leaderboard (Stage, Coins) on the player list, plus the server and global boards in the lobby.
 
 ### 5. Ethical purchase architecture
 | Type | Item | Guardrail |
@@ -56,8 +73,11 @@ After each clear, the banner previews the next stage and how many coins until yo
 | Low-price entry | 250 coins | Optional. Everything can be earned in play. |
 | Repeatable consumable | Skip Stage | Only shown on your newest stage, never needed |
 | Value bundle | 1,500 coins | Clear amount shown |
-| Durable pass | VIP: 2x coins, VIP Gold cube, VIP trail | Cosmetic plus convenience, no exclusive levels |
-| Cosmetics | Cube colours, trails | Bought with coins |
+| Durable pass | VIP: 2x coins, VIP Gold cube, VIP trail, lounge | Cosmetic plus convenience, no exclusive levels |
+| Durable pass | Gravity Coil | Fun, but coil runs don't count for best times or leaderboards |
+| Paid random | Wheel spins | Odds shown; one free spin a day; hidden where restricted |
+| Cosmetics | Cube colours, faces, outlines, trails | Most are bought with coins; a premium set is Robux-only |
+| Music | Songs | Coins only, never Robux |
 
 All 10 stages, every gameplay feature and almost all cosmetics are free. Nothing is pay-to-win.
 
@@ -77,14 +97,14 @@ Watch first-play bounce, D1/D7 and where the onboarding funnel drops. Fix the bi
 - Works on mobile: touch-sized buttons placed clear of the thumbstick and jump button.
 
 ## Deliberately deferred (per the briefing's "defer until retention is proven")
-- Global best-time leaderboards (OrderedDataStore)
+- Per-stage best-time leaderboards
 - Weekly challenge / rotating stage modifiers
 - Co-op events, trading, more Robux items
 - More stages (the system makes this cheap; add them once stages 1–10 retain)
 
 ## Roadmap ideas, in rough priority
 1. Playtest and tune stages 1–3 until a brand-new player clears stage 1 in about 60–90 seconds.
-2. Real ASMR sound set and per-stage music from the licensed library.
-3. Global and friends best-time leaderboards per stage.
+2. More songs for the music shop.
+3. Per-stage best-time leaderboards.
 4. Weekly "Remix" stage with a leaderboard reset (the weekly live-ops beat).
 5. Stages 11–15 as the first content update.

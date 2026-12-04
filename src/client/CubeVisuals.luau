@@ -1,12 +1,15 @@
 --[[
 	CubeVisuals
 	Spins every player's cube while it's in the air and snaps it flat when it
-	lands, plus the colour cycle for Prism cubes. This only changes what this
-	player sees, so it costs the server nothing.
+	lands, plus the colour animation for animated cubes (Prism, Galaxy...).
+	This only changes what this player sees, so it costs the server nothing.
 ]]
 
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+
+local Cosmetics = require(ReplicatedStorage:WaitForChild("Shared").Cosmetics)
 
 local player = Players.LocalPlayer
 
@@ -48,11 +51,18 @@ function CubeVisuals.Start()
 				end
 				angles[cube] = angle
 
+				-- OffsetY is stored at normal size, so scale it for mini cubes.
+				local scale = 1
+				pcall(function()
+					scale = character:GetScale()
+				end)
+				local offset = (cube:GetAttribute("OffsetY") or 0) * scale
 				-- Negative angle = forward flip
-				weld.C0 = CFrame.new(0, cube:GetAttribute("OffsetY") or 0, 0) * CFrame.Angles(-angle, 0, 0)
+				weld.C0 = CFrame.new(0, offset, 0) * CFrame.Angles(-angle, 0, 0)
 
-				if cube:GetAttribute("Rainbow") then
-					cube.Color = Color3.fromHSV((t * 0.25) % 1, 0.75, 1)
+				local item = Cosmetics.Get(cube:GetAttribute("ColorId"))
+				if item and (item.rainbow or item.animate) then
+					cube.Color = Cosmetics.ColorAt(item, t)
 				end
 			end
 		end

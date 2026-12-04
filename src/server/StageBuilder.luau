@@ -4,18 +4,23 @@
 	keyboard keys from ESC to ENTER, floating over a backlit keyboard deck.
 
 	Key types:
-	  normal    a 1x1 letter key that clicks down when you land on it
+	  normal    a 1x1 letter key that presses down and clicks while you stand on it
 	  wide      TAB / CAPS / CTRL-sized keys: easy landings
-	  spikes    a long key with spikes you must jump over (touching = reset)
+	  spikes    a long key with black spikes you must jump over (touching = reset)
 	  moving    rises and falls on a loop
 	  falling   crumbles a moment after you land on it, then comes back
 	  bounce    SPACE key that launches you up to a higher key
+	  tunnel    long key with a low roof that only mini cubes fit under
 	  SHIFT     checkpoint
 	  ENTER     finish
 
+	Portal sections (see Stages.luau) change how the keys are spaced:
+	  speed     faster running, so gaps are longer and flatter
+	  lowgrav   floaty jumps, so gaps are long and keys climb high
+	  mini      tiny cube, so the path is a row of low tunnels
+
 	Layouts are random but seeded by stage number, so every server builds the
-	same stages. Tag names (CollectionService) are how the client and
-	StageService find the special parts.
+	same stages. CollectionService tags are how other scripts find the parts.
 ]]
 
 local CollectionService = game:GetService("CollectionService")
@@ -32,10 +37,11 @@ local StageBuilder = {}
 local KEY = 6 -- one keyboard unit, in studs
 local KEY_THICKNESS = 1.6
 local CAP_COLOR = Color3.fromRGB(24, 24, 34)
-local SPIKE_COLOR = Color3.fromRGB(255, 60, 90)
+local SPIKE_COLOR = Color3.fromRGB(12, 12, 16)
 local FALLING_GLOW = Color3.fromRGB(255, 170, 60)
 local BOUNCE_COLOR = Color3.fromRGB(255, 230, 60)
 local COIN_COLOR = Color3.fromRGB(255, 215, 50)
+local WHITE = Color3.new(1, 1, 1)
 
 local LETTERS = string.split("QWERTYUIOPASDFGHJKLZXCVBNM", "")
 local WIDE_LABELS = { "TAB", "CAPS", "CTRL", "ALT", "FN", "DEL", "HOME", "END" }
@@ -48,10 +54,42 @@ local LENGTHS = {
 	falling = KEY,
 	bounce = KEY * 1.4,
 	checkpoint = KEY * 2,
+	tunnel = KEY * 3.5,
+	portal = KEY * 2.5,
+}
+
+-- How each portal mode changes the spacing between keys.
+local MODE_RULES = {
+	speed = {
+		gap = { 5, 8 },
+		rise = { -0.8, 0.8 },
+		lateral = 2,
+		weights = { normal = 6, wide = 2, spikes = 3 },
+	},
+	lowgrav = {
+		gap = { 7, 12 },
+		rise = { -2, 5 },
+		lateral = 3,
+		weights = { normal = 6, wide = 2, spikes = 2 },
+	},
+	mini = {
+		gap = { 2, 3.5 },
+		rise = { 0, 0 },
+		lateral = 0,
+	},
+}
+
+local PORTALS = {
+	speed = { color = Color3.fromRGB(255, 170, 40), text = ">>", exit = "normalspeed" },
+	normalspeed = { color = Color3.fromRGB(80, 200, 255), text = ">" },
+	lowgrav = { color = Color3.fromRGB(90, 130, 255), text = "LOW G", exit = "normalgrav" },
+	normalgrav = { color = Color3.fromRGB(255, 220, 80), text = "G" },
+	mini = { color = Color3.fromRGB(255, 90, 200), text = "MINI", exit = "big" },
+	big = { color = Color3.fromRGB(120, 255, 120), text = "BIG" },
 }
 
 -- The path runs along +X. Keys are turned so the letters on top face a
--- player running along the path.
+-- player running along the path. (So a key's length is its Size.Z.)
 local FACE_PATH = CFrame.Angles(0, -math.pi / 2, 0)
 
 local function makePart(className, props)
@@ -68,10 +106,18 @@ local function makePart(className, props)
 	return part
 end
 
-local function addLabel(part, text, color)
+local function decorPart(props)
+	props.CanCollide = false
+	props.CanTouch = false
+	props.CanQuery = false
+	props.CastShadow = false
+	return makePart("Part", props)
+end
+
+local function addText(part, face, text, color, padding)
 	local gui = Instance.new("SurfaceGui")
 	gui.Name = "Label"
-	gui.Face = Enum.NormalId.Top
+	gui.Face = face
 	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
 	gui.PixelsPerStud = 20
 	gui.LightInfluence = 0
@@ -86,12 +132,12 @@ local function addLabel(part, text, color)
 	label.TextScaled = true
 	label.Parent = gui
 
-	local padding = Instance.new("UIPadding")
-	padding.PaddingTop = UDim.new(0.22, 0)
-	padding.PaddingBottom = UDim.new(0.22, 0)
-	padding.PaddingLeft = UDim.new(0.15, 0)
-	padding.PaddingRight = UDim.new(0.15, 0)
-	padding.Parent = label
+	local pad = Instance.new("UIPadding")
+	pad.PaddingTop = UDim.new(padding or 0.22, 0)
+	pad.PaddingBottom = UDim.new(padding or 0.22, 0)
+	pad.PaddingLeft = UDim.new(0.15, 0)
+	pad.PaddingRight = UDim.new(0.15, 0)
+	pad.Parent = label
 
 	gui.Parent = part
 	return gui
@@ -126,7 +172,7 @@ local function makeKey(parent, def, center, length, width, text, name)
 	weld.Part1 = glow
 	weld.Parent = glow
 	if text and text ~= "" then
-		addLabel(cap, text, def.accent)
+		addText(cap, Enum.NormalId.Top, text, def.accent)
 	end
 	cap:SetAttribute("BaseCFrame", cap.CFrame)
 	return cap
@@ -134,6 +180,10 @@ end
 
 local function topOf(cap)
 	return cap.Position + Vector3.new(0, cap.Size.Y / 2, 0)
+end
+
+local function farEdgeX(cap)
+	return cap.Position.X + cap.Size.Z / 2
 end
 
 -- A spawn point standing on top of a key, facing down the path.
@@ -161,8 +211,9 @@ local function makeCoin(parent, stageIndex, coinId, position)
 	return coin
 end
 
--- A triangular ridge of spikes across the key at world position ridgeX.
-local function makeSpikeRidge(parent, ridgeX, baseY, z, width)
+-- A triangular ridge of black spikes across the key at world position ridgeX.
+-- The stage's Spikes model has a white Highlight, which draws the glowing outline.
+local function makeSpikeRidge(spikesModel, ridgeX, baseY, z, width)
 	local height, depth = 2.4, 1.3
 	for _, side in { -1, 1 } do
 		local wedge = makePart("WedgePart", {
@@ -172,13 +223,86 @@ local function makeSpikeRidge(parent, ridgeX, baseY, z, width)
 			CFrame = CFrame.new(ridgeX + side * depth / 2, baseY + height / 2, z)
 				* CFrame.Angles(0, if side == -1 then math.pi / 2 else -math.pi / 2, 0),
 			Color = SPIKE_COLOR,
-			Material = Enum.Material.Neon,
+			Material = Enum.Material.SmoothPlastic,
 			CanCollide = false,
 			CanQuery = false,
-			Parent = parent,
+			Parent = spikesModel,
 		})
 		CollectionService:AddTag(wedge, "Hazard")
 	end
+end
+
+local function makePortal(parent, cap, mode)
+	local style = PORTALS[mode]
+	local top = topOf(cap)
+	-- At the far end of the key, so you can't land past it: you have to go
+	-- through to carry on.
+	local x = farEdgeX(cap) - 2.5
+	local z = cap.Position.Z
+	local height = 30
+	local width = cap.Size.X + 10
+
+	local plane = makePart("Part", {
+		Name = "Portal",
+		Size = Vector3.new(1, height, width),
+		CFrame = CFrame.new(x, top.Y - 1 + height / 2, z),
+		Color = style.color,
+		Material = Enum.Material.Neon,
+		Transparency = 0.7,
+		CanCollide = false,
+		CanQuery = false,
+		CastShadow = false,
+		Parent = parent,
+	})
+	plane:SetAttribute("Mode", mode)
+	CollectionService:AddTag(plane, "Portal")
+	addText(plane, Enum.NormalId.Left, style.text, WHITE, 0.35)
+
+	for _, side in { -1, 1 } do
+		decorPart({
+			Name = "PortalFrame",
+			Size = Vector3.new(1.6, height, 1.6),
+			CFrame = CFrame.new(x, top.Y - 1 + height / 2, z + side * width / 2),
+			Color = style.color,
+			Material = Enum.Material.Neon,
+			Parent = parent,
+		})
+	end
+	decorPart({
+		Name = "PortalFrame",
+		Size = Vector3.new(1.6, 1.6, width + 1.6),
+		CFrame = CFrame.new(x, top.Y - 1 + height, z),
+		Color = style.color,
+		Material = Enum.Material.Neon,
+		Parent = parent,
+	})
+	return plane
+end
+
+-- A low roof over the middle of a long key. Only a mini cube fits under it,
+-- and it's too tall to jump over.
+local function makeTunnelRoof(parent, def, cap)
+	local top = topOf(cap)
+	local clearance = 3.4
+	local roofHeight = 14
+	local length = cap.Size.Z - 8 -- 4 studs open at each end, so you can jump freely
+	local width = cap.Size.X + 4
+	makePart("Part", {
+		Name = "TunnelRoof",
+		Size = Vector3.new(length, roofHeight, width),
+		CFrame = CFrame.new(cap.Position.X, top.Y + clearance + roofHeight / 2, cap.Position.Z),
+		Color = CAP_COLOR,
+		Material = Enum.Material.SmoothPlastic,
+		Parent = parent,
+	})
+	decorPart({
+		Name = "TunnelGlow",
+		Size = Vector3.new(length + 0.2, 0.3, width + 0.2),
+		CFrame = CFrame.new(cap.Position.X, top.Y + clearance + 0.15, cap.Position.Z),
+		Color = def.color,
+		Material = Enum.Material.Neon,
+		Parent = parent,
+	})
 end
 
 local function makeDeck(parent, def, origin, length)
@@ -196,35 +320,26 @@ local function makeDeck(parent, def, origin, length)
 	})
 	CollectionService:AddTag(deck, "Hazard")
 
-	-- Backlit grid lines on the deck
 	local startX = centerX - (length + 80) / 2
 	for x = startX, startX + length + 80, 16 do
-		makePart("Part", {
+		decorPart({
 			Name = "GridLine",
 			Size = Vector3.new(0.35, 0.1, deckWidth),
 			CFrame = CFrame.new(x, deckY + 0.55, origin.Z),
 			Color = def.color,
 			Material = Enum.Material.Neon,
 			Transparency = 0.5,
-			CanCollide = false,
-			CanTouch = false,
-			CanQuery = false,
-			CastShadow = false,
 			Parent = parent,
 		})
 	end
 	for offset = -deckWidth / 2 + 7, deckWidth / 2 - 7, 14 do
-		makePart("Part", {
+		decorPart({
 			Name = "GridLine",
 			Size = Vector3.new(length + 80, 0.1, 0.35),
 			CFrame = CFrame.new(centerX, deckY + 0.55, origin.Z + offset),
 			Color = def.color,
 			Material = Enum.Material.Neon,
 			Transparency = 0.5,
-			CanCollide = false,
-			CanTouch = false,
-			CanQuery = false,
-			CastShadow = false,
 			Parent = parent,
 		})
 	end
@@ -237,10 +352,10 @@ local function makeDecor(parent, def, rng, origin, length)
 		local side = if rng:NextInteger(0, 1) == 0 then -1 else 1
 		local position = Vector3.new(
 			origin.X + rng:NextNumber(-20, length + 20),
-			origin.Y + rng:NextNumber(-8, 40),
-			origin.Z + side * rng:NextNumber(50, 100)
+			origin.Y + rng:NextNumber(-8, 45),
+			origin.Z + side * rng:NextNumber(55, 100)
 		)
-		local decor = makePart("Part", {
+		local decor = decorPart({
 			Name = "Decor",
 			Size = Vector3.new(size, size, size),
 			CFrame = CFrame.new(position)
@@ -248,17 +363,13 @@ local function makeDecor(parent, def, rng, origin, length)
 			Color = if i % 2 == 0 then def.color else def.accent,
 			Material = Enum.Material.Neon,
 			Transparency = 0.75,
-			CanCollide = false,
-			CanTouch = false,
-			CanQuery = false,
-			CastShadow = false,
 			Parent = parent,
 		})
 		CollectionService:AddTag(decor, "Spin")
 	end
 end
 
-local function makeSign(parent, cap, index, def)
+local function makeSign(cap, index, def)
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "StageSign"
 	gui.Size = UDim2.fromScale(26, 7)
@@ -269,7 +380,7 @@ local function makeSign(parent, cap, index, def)
 	local number = Instance.new("TextLabel")
 	number.Size = UDim2.fromScale(1, 0.4)
 	number.BackgroundTransparency = 1
-	number.Text = "STAGE " .. index
+	number.Text = if def.boss then "STAGE " .. index .. "  ·  BOSS" else "STAGE " .. index
 	number.TextColor3 = def.accent
 	number.Font = Enum.Font.GothamBlack
 	number.TextScaled = true
@@ -280,7 +391,7 @@ local function makeSign(parent, cap, index, def)
 	name.Position = UDim2.fromScale(0, 0.4)
 	name.BackgroundTransparency = 1
 	name.Text = string.upper(def.name)
-	name.TextColor3 = Color3.new(1, 1, 1)
+	name.TextColor3 = WHITE
 	name.Font = Enum.Font.GothamBlack
 	name.TextScaled = true
 	name.TextStrokeTransparency = 0.3
@@ -294,27 +405,21 @@ local function makeFinishArch(parent, cap, def)
 	local top = topOf(cap)
 	local halfWidth = cap.Size.X / 2
 	for _, side in { -1, 1 } do
-		makePart("Part", {
+		decorPart({
 			Name = "ArchPillar",
 			Size = Vector3.new(1.2, 14, 1.2),
 			CFrame = CFrame.new(top + Vector3.new(0, 7, side * (halfWidth - 1))),
 			Color = def.accent,
 			Material = Enum.Material.Neon,
-			CanCollide = false,
-			CanTouch = false,
-			CanQuery = false,
 			Parent = parent,
 		})
 	end
-	makePart("Part", {
+	decorPart({
 		Name = "ArchTop",
 		Size = Vector3.new(1.2, 1.2, halfWidth * 2),
 		CFrame = CFrame.new(top + Vector3.new(0, 14, 0)),
 		Color = def.accent,
 		Material = Enum.Material.Neon,
-		CanCollide = false,
-		CanTouch = false,
-		CanQuery = false,
 		Parent = parent,
 	})
 end
@@ -334,6 +439,44 @@ local function pickType(rng, weights)
 	return "normal"
 end
 
+-- The movement mode a player is in after passing key `index` ("normal" outside sections).
+local function modeAfter(def, index)
+	local section = Stages.SectionAt(def, index)
+	return if section then section.mode else "normal"
+end
+
+-- What kind of key goes at `index`, and which portal (if any) sits on it.
+local function plan(def, index, rng, previous)
+	for _, section in def.sections do
+		if index == section.start then
+			return "portal", section.mode
+		elseif index == section.start + section.count then
+			return "portal", PORTALS[section.mode].exit
+		elseif index > section.start and index < section.start + section.count then
+			if section.mode == "mini" then
+				return "tunnel"
+			end
+			return pickType(rng, MODE_RULES[section.mode].weights)
+		end
+	end
+	if index <= 2 then
+		return "normal" -- always an easy first couple of hops
+	end
+	if table.find(def.checkpoints, index) then
+		return "checkpoint"
+	end
+	local kind = pickType(rng, def.weights)
+	if previous == "bounce" and (kind == "bounce" or kind == "moving") then
+		kind = "normal"
+	end
+	-- No bounce right before a portal: you'd fly over it
+	local nextSection = Stages.SectionAt(def, index + 1)
+	if kind == "bounce" and (nextSection and nextSection.start == index + 1) then
+		kind = "normal"
+	end
+	return kind
+end
+
 local function buildStage(index, def, container, infoFolder)
 	local origin = Stages.Origin(index)
 	local rng = Random.new(index * 7919)
@@ -346,24 +489,34 @@ local function buildStage(index, def, container, infoFolder)
 		model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
 	end)
 
+	local spikes = Instance.new("Model")
+	spikes.Name = "Spikes"
+	spikes.Parent = model
+	local outline = Instance.new("Highlight")
+	outline.FillTransparency = 1
+	outline.OutlineColor = WHITE
+	outline.OutlineTransparency = 0
+	outline.DepthMode = Enum.HighlightDepthMode.Occluded
+	outline.Parent = spikes
+
 	local info = {
 		index = index,
 		checkpoints = {},
 		checkpointParts = {},
 		coinParts = {},
 		fallingParts = {},
+		scalePortals = {},
 	}
 
 	-- ESC: the start pad
 	local startCap = makeKey(model, def, origin, 16, 16, "ESC", "StartKey")
-	makeSign(model, startCap, index, def)
+	makeSign(startCap, index, def)
 	info.spawn = standOn(startCap)
 
 	local frontX = origin.X + 8 -- far edge of the last key placed
 	local y = origin.Y
 	local z = origin.Z
 	local previous = "start"
-	local checkpointEvery = math.max(4, math.floor(def.keys / (def.checkpoints + 1)))
 	local letterIndex = rng:NextInteger(1, #LETTERS)
 	local coinCount = 0
 
@@ -379,24 +532,21 @@ local function buildStage(index, def, container, infoFolder)
 	end
 
 	for i = 1, def.keys do
-		local kind
-		if i <= 2 then
-			kind = "normal" -- always an easy first couple of hops
-		elseif #info.checkpoints < def.checkpoints and i % checkpointEvery == 0 then
-			kind = "checkpoint"
-		else
-			kind = pickType(rng, def.weights)
-			if previous == "bounce" and (kind == "bounce" or kind == "moving") then
-				kind = "normal"
-			end
-		end
+		local kind, portalMode = plan(def, i, rng, previous)
+		local mode = modeAfter(def, i - 1) -- how the player is moving as they jump to this key
+		local rules = MODE_RULES[mode]
 
-		local gap, rise
-		if previous == "bounce" then
-			-- You launch from the near edge of SPACE, so the SPACE key's own
-			-- length already counts towards the jump distance.
+		local gap, rise, lateral
+		if rules then
+			gap = rng:NextNumber(rules.gap[1], rules.gap[2])
+			rise = rng:NextNumber(rules.rise[1], rules.rise[2])
+			lateral = rules.lateral
+		elseif previous == "bounce" then
+			-- You launch from the near edge of SPACE, so its length already
+			-- counts towards the jump distance.
 			gap = rng:NextNumber(1.5, 3.5)
 			rise = rng:NextNumber(3, 5)
+			lateral = def.lateral
 		else
 			gap = rng:NextNumber(def.gap[1], def.gap[2])
 			rise = rng:NextNumber(-1.5, def.rise)
@@ -406,39 +556,41 @@ local function buildStage(index, def, container, infoFolder)
 			if previous == "moving" or previous == "falling" then
 				gap = math.min(gap, def.gap[1] + 1)
 			end
+			lateral = def.lateral
 		end
 		gap = math.max(gap, 1.5)
-		y = math.clamp(y + rise, origin.Y - 4, origin.Y + 24)
-		z = math.clamp(z + rng:NextNumber(-def.lateral, def.lateral), origin.Z - 14, origin.Z + 14)
+		y = math.clamp(y + rise, origin.Y - 4, origin.Y + 30)
+		z = math.clamp(z + rng:NextNumber(-lateral, lateral), origin.Z - 14, origin.Z + 14)
 
 		local length = LENGTHS[kind]
-		local width = if kind == "checkpoint" then KEY * 2 else KEY
+		local width = if kind == "checkpoint" or kind == "portal" then KEY * 2 else KEY
 		local centerX = frontX + gap + length / 2
 		local center = Vector3.new(centerX, y, z)
+		local coinChance = if mode == "lowgrav" then 0.6 else 0.3
+		local coinHeight = if mode == "lowgrav" then 8 else 2.5
 
 		if kind == "normal" then
 			local cap = makeKey(model, def, center, length, width, nextLetter(), "Key")
 			CollectionService:AddTag(cap, "Key")
-			if rng:NextNumber() < 0.3 then
-				addCoin(topOf(cap) + Vector3.new(0, 2.5, 0))
+			if rng:NextNumber() < coinChance then
+				addCoin(topOf(cap) + Vector3.new(0, coinHeight, 0))
 			end
 		elseif kind == "wide" then
 			local cap = makeKey(model, def, center, length, width, WIDE_LABELS[rng:NextInteger(1, #WIDE_LABELS)], "WideKey")
 			CollectionService:AddTag(cap, "Key")
-			if rng:NextNumber() < 0.4 then
-				addCoin(topOf(cap) + Vector3.new(0, 2.5, 0))
+			if rng:NextNumber() < coinChance + 0.1 then
+				addCoin(topOf(cap) + Vector3.new(0, coinHeight, 0))
 			end
 		elseif kind == "spikes" then
 			local cap = makeKey(model, def, center, length, width, "", "SpikeKey")
 			local top = topOf(cap)
-			if index >= 5 and rng:NextNumber() < 0.5 then
-				makeSpikeRidge(model, centerX - 1.6, top.Y, z, width - 0.2)
-				makeSpikeRidge(model, centerX + 1.6, top.Y, z, width - 0.2)
+			if index >= 5 and mode == "normal" and rng:NextNumber() < 0.5 then
+				makeSpikeRidge(spikes, centerX - 1.6, top.Y, z, width - 0.2)
+				makeSpikeRidge(spikes, centerX + 1.6, top.Y, z, width - 0.2)
 			else
-				makeSpikeRidge(model, centerX, top.Y, z, width - 0.2)
+				makeSpikeRidge(spikes, centerX, top.Y, z, width - 0.2)
 			end
-			-- A coin above the spikes rewards a clean jump
-			addCoin(top + Vector3.new(0, 6, 0))
+			addCoin(top + Vector3.new(0, 6, 0)) -- reward for a clean jump
 		elseif kind == "moving" then
 			local cap = makeKey(model, def, center, length, width, nextLetter(), "MovingKey")
 			cap.Glow.Color = def.accent
@@ -470,22 +622,31 @@ local function buildStage(index, def, container, infoFolder)
 				Parent = model,
 			})
 			CollectionService:AddTag(pad, "BouncePad")
+		elseif kind == "tunnel" then
+			local cap = makeKey(model, def, center, length, width, "", "TunnelKey")
+			CollectionService:AddTag(cap, "Key")
+			makeTunnelRoof(model, def, cap)
+		elseif kind == "portal" then
+			local cap = makeKey(model, def, center, length, width, "", "PortalKey")
+			CollectionService:AddTag(cap, "Key")
+			local portal = makePortal(model, cap, portalMode)
+			if portalMode == "mini" or portalMode == "big" then
+				table.insert(info.scalePortals, portal) -- size changes happen on the server
+			end
 		elseif kind == "checkpoint" then
 			local cap = makeKey(model, def, center, length, width, "SHIFT", "CheckpointKey")
+			CollectionService:AddTag(cap, "Key")
 			local checkpointIndex = #info.checkpoints + 1
 			cap:SetAttribute("Stage", index)
 			cap:SetAttribute("Checkpoint", checkpointIndex)
 			CollectionService:AddTag(cap, "Checkpoint")
-			makePart("Part", {
+			decorPart({
 				Name = "CheckpointBeam",
 				Size = Vector3.new(0.8, 12, 0.8),
 				CFrame = CFrame.new(topOf(cap) + Vector3.new(0, 6, width / 2 - 0.6)),
 				Color = def.accent,
 				Material = Enum.Material.Neon,
 				Transparency = 0.3,
-				CanCollide = false,
-				CanTouch = false,
-				CanQuery = false,
 				Parent = model,
 			})
 			info.checkpoints[checkpointIndex] = standOn(cap)
@@ -515,7 +676,7 @@ local function buildStage(index, def, container, infoFolder)
 	info.coinCount = coinCount
 	info.model = model
 
-	-- Facts the client needs (progress bar, fall detection) that must be
+	-- Facts the client needs (progress bar, fall detection, boss) that must be
 	-- available even when the stage isn't streamed in.
 	local entry = Instance.new("Configuration")
 	entry.Name = tostring(index)
@@ -523,6 +684,11 @@ local function buildStage(index, def, container, infoFolder)
 	entry:SetAttribute("EndX", info.endX)
 	entry:SetAttribute("KillY", info.killY)
 	entry:SetAttribute("CoinCount", coinCount)
+	if def.boss then
+		entry:SetAttribute("BossSpeed", def.boss.speed)
+		entry:SetAttribute("BossHeadStart", def.boss.headStart)
+		entry:SetAttribute("BossSize", def.boss.size)
+	end
 	entry.Parent = infoFolder
 
 	model.Parent = container
@@ -548,10 +714,20 @@ function StageBuilder.BuildAll()
 
 	local all = {}
 	for index, def in Stages.List do
+		for _, section in def.sections do
+			assert(section.start + section.count <= def.keys, ("Stage %d: a section runs past the last key"):format(index))
+		end
 		all[index] = buildStage(index, def, container, infoFolder)
 	end
 	infoFolder.Parent = ReplicatedStorage
 	return all
 end
+
+-- Shared look for other builders (the lobby).
+StageBuilder.MakeKey = makeKey
+StageBuilder.MakePart = makePart
+StageBuilder.DecorPart = decorPart
+StageBuilder.AddText = addText
+StageBuilder.TopOf = topOf
 
 return StageBuilder

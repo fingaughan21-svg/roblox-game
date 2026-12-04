@@ -18,6 +18,8 @@ local UI = require(Client.UI)
 local KeyEffects = require(Client.KeyEffects)
 local CubeVisuals = require(Client.CubeVisuals)
 local Ambience = require(Client.Ambience)
+local Modes = require(Client.Modes)
+local Boss = require(Client.Boss)
 
 local player = Players.LocalPlayer
 local stageInfoFolder = ReplicatedStorage:WaitForChild("StageInfo")
@@ -43,6 +45,8 @@ local function reset()
 	UI.SetAttempt(attempt)
 	UI.Flash()
 	Sounds.Play("Reset", 1, 1)
+	Modes.Reset()
+	Boss.OnReset()
 	Remotes.ReportReset:FireServer()
 	task.delay(0.3, function()
 		resetting = false
@@ -52,8 +56,8 @@ end
 local function checkFall()
 	local character = player.Character
 	local hrp = character and character:FindFirstChild("HumanoidRootPart")
-	local stage = player:GetAttribute("Stage")
-	local info = stage and stageInfoFolder:FindFirstChild(tostring(stage))
+	local name = if player:GetAttribute("InLobby") then "Lobby" else tostring(player:GetAttribute("Stage") or "")
+	local info = stageInfoFolder:FindFirstChild(name)
 	if hrp and info and hrp.Position.Y < info:GetAttribute("KillY") then
 		reset()
 	end
@@ -61,9 +65,14 @@ end
 
 -- Start everything ------------------------------------------------------------
 UI.Start()
-KeyEffects.Start(reset)
+KeyEffects.Start(reset, Modes.Portal)
 CubeVisuals.Start()
 Ambience.Start()
+Modes.Start()
+Boss.Start(function()
+	UI.Toast("The evil cube caught you!", "error")
+	reset()
+end, UI.SetBossStatus)
 RunService.Heartbeat:Connect(checkFall)
 
 -- A new stage (or a restart) starts the attempt counter again
@@ -80,7 +89,14 @@ Remotes.DataSync.OnClientEvent:Connect(function(data)
 		firstSync = false
 		local isNewPlayer = next(data.stageClears) == nil
 		if isNewPlayer then
-			UI.ShowHint("Hop across the keys and reach the ENTER key!", 8)
+			UI.ShowHint("Walk into the PLAY portal to start!", 10)
+			local connection
+			connection = player:GetAttributeChangedSignal("InLobby"):Connect(function()
+				if not player:GetAttribute("InLobby") then
+					connection:Disconnect()
+					UI.ShowHint("Hop across the keys and reach the ENTER key!", 8)
+				end
+			end)
 		elseif data.daily.canClaim then
 			UI.Toast("Your daily reward is ready! Tap Daily.", "coins")
 		end
@@ -102,4 +118,13 @@ end)
 
 Remotes.StageCompleted.OnClientEvent:Connect(function(result)
 	UI.ShowStageComplete(result)
+end)
+
+Remotes.SpinResult.OnClientEvent:Connect(function(index, message)
+	UI.PlaySpin(index, message)
+end)
+
+Remotes.ResetModes.OnClientEvent:Connect(function()
+	Modes.Reset()
+	Boss.OnReset()
 end)
